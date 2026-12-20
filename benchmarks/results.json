@@ -1,0 +1,20 @@
+{
+  "seed": 42,
+  "cases": 60,
+  "categories": {
+    "pass": 12,
+    "numerical_drift": 12,
+    "version_mix": 12,
+    "stale_source": 12,
+    "unsupported_abstain": 12
+  },
+  "metrics": {
+    "Unsupported Anchor Detection Recall": 1.0,
+    "Version-Mix Detection Recall": 1.0,
+    "Abstention Precision": 1.0,
+    "Abstention Recall": 1.0,
+    "Latency p95 (ms)": 0.1655
+  },
+  "pass_accuracy": 1.0,
+  "stale_warning_recall": 1.0
+}
