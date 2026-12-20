@@ -54,7 +54,7 @@ These application behaviors are suggestions, not actions performed by the librar
 Requires **Python 3.10+**. Packaging uses Hatchling; `dependencies = []` keeps the core small.
 
 ```bash
-git clone https://<scrubbed-url-domain>/th00masml/rag-claim-gate.git
+git clone git@github.com:th00masml/rag-claim-gate.git
 cd rag-claim-gate
 python -m pip install -e '.[dev]'
 
@@ -157,6 +157,14 @@ verify_answer(
 | `nli_entailment_threshold` | `0.6` | Minimum entailment score. |
 | `nli_contradiction_threshold` | `0.7` | Contradiction score required to raise `CONFLICT`. |
 
+## AI in this project
+
+**AI is the source of the answers being checked, not a requirement for the core validator.** In a typical RAG application, a retriever collects passages, an LLM generates a cited answer, and `verify_answer` checks that answer against the retrieved chunks before the application displays it. The gate itself does not generate text, perform retrieval, call a remote model, or train a model.
+
+The default path is deterministic and auditable. If enabled, a **local NLI cross-encoder** adds a semantic signal only after anchor and lexical checks succeed. This optional model can label a claim as entailment, contradiction, or neutral, but its score is not a guarantee of factual correctness. `PASS` means the answer passed the enabled checks, **not** that the claim has been mathematically proved true.
+
+**AI-assisted development disclosure:** AI assistance was used in preparing parts of the implementation and documentation. The project has unit tests and a synthetic benchmark, but no claim of independent expert audit or real-world validation is made. See [AI.md](AI.md) for the fuller discussion of AI boundaries, evaluation safeguards, and transparency.
+
 ## Optional NLI fallback
 
 ```python
@@ -225,6 +233,7 @@ src/rag_claim_gate/
 tests/          deterministic unit tests and fake NLI
 benchmarks/     seeded evaluation and JSON baseline
 assets/readme/  dark/light pixel-art SVG illustrations
+AI.md          AI integration, limitations, and disclosure
 PREREG.md       metric definitions, targets, and evaluation limitations
 ```
 
