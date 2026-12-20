@@ -1,7 +1,7 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://<scrubbed-url-domain>/th00masml/rag-claim-gate/main/assets/readme/hero-dark.svg?sanitize=true">
-  <source media="(prefers-color-scheme: light)" srcset="https://<scrubbed-url-domain>/th00masml/rag-claim-gate/main/assets/readme/hero-light.svg?sanitize=true">
-  <img src="https://<scrubbed-url-domain>/th00masml/rag-claim-gate/main/assets/readme/hero-light.svg?sanitize=true" width="100%" alt="RAG Claim Gate pixel-art evidence conveyor">
+<source media="(prefers-color-scheme: dark)" srcset="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/hero-dark.svg?sanitize=true">
+<source media="(prefers-color-scheme: light)" srcset="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/hero-light.svg?sanitize=true">
+<img src="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/hero-light.svg?sanitize=true" width="100%" alt="RAG Claim Gate pixel-art evidence conveyor">
 </picture>
 
 **THE CLAIM FOUNDRY.** A deterministic post-generation evidence gate for RAG. Citations can look convincing while an answer silently changes numbers, invents codes, or mixes document versions. This library verifies sentence-level evidence without calling an LLM in core.
@@ -13,17 +13,17 @@
 - **Optional NLI:** local cross-encoder fallback only after anchor and overlap checks pass.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://<scrubbed-url-domain>/th00masml/rag-claim-gate/main/assets/readme/divider-signal-dark.svg?sanitize=true">
-  <source media="(prefers-color-scheme: light)" srcset="https://<scrubbed-url-domain>/th00masml/rag-claim-gate/main/assets/readme/divider-signal-light.svg?sanitize=true">
-  <img src="https://<scrubbed-url-domain>/th00masml/rag-claim-gate/main/assets/readme/divider-signal-light.svg?sanitize=true" width="100%" alt="Animated signal separator">
+<source media="(prefers-color-scheme: dark)" srcset="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/divider-signal-dark.svg?sanitize=true">
+<source media="(prefers-color-scheme: light)" srcset="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/divider-signal-light.svg?sanitize=true">
+<img src="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/divider-signal-light.svg?sanitize=true" width="100%" alt="Animated signal separator">
 </picture>
 
 ## How the foundry works
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://<scrubbed-url-domain>/th00masml/rag-claim-gate/main/assets/readme/flow-dark.svg?sanitize=true">
-  <source media="(prefers-color-scheme: light)" srcset="https://<scrubbed-url-domain>/th00masml/rag-claim-gate/main/assets/readme/flow-light.svg?sanitize=true">
-  <img src="https://<scrubbed-url-domain>/th00masml/rag-claim-gate/main/assets/readme/flow-light.svg?sanitize=true" width="100%" alt="Claim, citation, anchor, optional NLI and verdict processing stations">
+<source media="(prefers-color-scheme: dark)" srcset="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/flow-dark.svg?sanitize=true">
+<source media="(prefers-color-scheme: light)" srcset="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/flow-light.svg?sanitize=true">
+<img src="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/flow-light.svg?sanitize=true" width="100%" alt="Claim, citation, anchor, optional NLI and verdict processing stations">
 </picture>
 
 1. **CLAIM:** split the answer into sentences, preserving abbreviations and decimal points.
@@ -89,9 +89,9 @@ verdict = verify_answer(
 The default model name is `cross-encoder/nli-deberta-v3-small`. `sentence-transformers` loads lazily when `CrossEncoderNLI` is instantiated; model initialization may download weights. For offline tests, inject a fake or local `nli_checker` implementing `verify(premise, hypothesis) -> (label, score)`. Check the chosen checkpoint's label mapping before production use. Defaults: `min_lexical_overlap=0.25`, `nli_entailment_threshold=0.6`, `nli_contradiction_threshold=0.7`.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://<scrubbed-url-domain>/th00masml/rag-claim-gate/main/assets/readme/divider-signal-dark.svg?sanitize=true">
-  <source media="(prefers-color-scheme: light)" srcset="https://<scrubbed-url-domain>/th00masml/rag-claim-gate/main/assets/readme/divider-signal-light.svg?sanitize=true">
-  <img src="https://<scrubbed-url-domain>/th00masml/rag-claim-gate/main/assets/readme/divider-signal-light.svg?sanitize=true" width="100%" alt="Animated signal separator">
+<source media="(prefers-color-scheme: dark)" srcset="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/divider-signal-dark.svg?sanitize=true">
+<source media="(prefers-color-scheme: light)" srcset="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/divider-signal-light.svg?sanitize=true">
+<img src="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/divider-signal-light.svg?sanitize=true" width="100%" alt="Animated signal separator">
 </picture>
 
 ## Synthetic baseline
