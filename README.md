@@ -4,13 +4,19 @@
 <img src="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/hero-light.svg?sanitize=true" width="100%" alt="RAG Claim Gate pixel-art evidence conveyor">
 </picture>
 
-**THE CLAIM FOUNDRY.** A deterministic post-generation evidence gate for RAG. Citations can look convincing while an answer silently changes numbers, invents codes, or mixes document versions. This library verifies sentence-level evidence without calling an LLM in core.
+**THE CLAIM FOUNDRY.** A lightweight, deterministic post-generation claim verification gate for retrieval-augmented generation (RAG). No LLM calls and no mandatory third-party runtime dependencies in core. The optional local NLI adapter is loaded only when requested.
 
-- **Numerical drift:** normalize and check numbers, dates, percentages and codes.
-- **Unsupported claims:** detect missing anchors and weak lexical overlap.
-- **Version mixing:** flag multiple versions of the same `doc_id` in one answer.
-- **Stale evidence:** warn when a newer retrieved chunk was not used.
-- **Optional NLI:** local cross-encoder fallback only after anchor and overlap checks pass.
+A citation is not a guarantee. An answer can cite the right report while changing `1000.50` to `1000.51`, inventing an error code, or combining statements from incompatible document revisions. `rag-claim-gate` is designed to catch these observable failures **after generation and before the answer reaches a user**.
+
+### What it catches
+
+- **Numerical drift:** compare normalized numbers, percentages, dates, and codes with cited evidence.
+- **Unsupported claims:** flag missing anchors and weak lexical overlap.
+- **Version mixing:** detect citations to multiple versions of the same `doc_id`.
+- **Stale evidence:** warn when a newer retrieved chunk exists but was not used.
+- **Optional NLI:** apply a local cross-encoder only to claims that passed deterministic anchor and overlap checks.
+
+It produces one of four verdicts: `PASS`, `ABSTAIN`, `CONFLICT`, or `UNSUPPORTED_CLAIM`, together with per-sentence diagnostics.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/divider-signal-dark.svg?sanitize=true">
@@ -26,67 +32,146 @@
 <img src="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/flow-light.svg?sanitize=true" width="100%" alt="Claim, citation, anchor, optional NLI and verdict processing stations">
 </picture>
 
-1. **CLAIM:** split the answer into sentences, preserving abbreviations and decimal points.
-2. **CITE:** resolve `[chunk_id]` references; without citations, use the best lexical match above threshold.
-3. **ANCHOR:** normalize numbers, dates and codes; reject missing anchors or insufficient lexical support.
-4. **NLI (optional):** evaluate only eligible claims using a local cross-encoder.
-5. **RESULT:** detect mixed versions, attach stale warnings, and aggregate sentence verdicts.
+1. **CLAIM:** split the answer into sentences, preserving common abbreviations and decimal points.
+2. **CITE:** resolve `[chunk_id]` references; without explicit citations, choose the highest-overlap chunk when its score meets the threshold.
+3. **ANCHOR:** extract numbers, dates, and codes, normalize their representations, and compare against the selected evidence. Missing anchors and low lexical overlap prevent a deterministic pass.
+4. **NLI (optional):** send eligible sentences to a local cross-encoder for entailment, contradiction, or neutral classification.
+5. **RESULT:** detect version conflicts across used chunks, attach staleness warnings, and aggregate per-sentence outcomes.
 
-| Verdict | Meaning |
-|:--|:--|
-| `PASS` | Claims passed enabled checks. |
-| `ABSTAIN` | No evidence matched or input was empty. |
-| `CONFLICT` | Mixed document versions or high-confidence NLI contradiction. |
-| `UNSUPPORTED_CLAIM` | Missing anchors, weak overlap or insufficient NLI entailment. |
+### Verdicts and their meaning
 
-> `stale_warnings` are advisory, not automatic failures. Lexical and anchor checks do not prove semantic entailment.
+| Status | Interpretation | Suggested application behavior |
+|:--|:--|:--|
+| `PASS` | All evaluated claims passed the enabled checks. | Return the answer with its citations. |
+| `ABSTAIN` | No evidence matched, or the input was empty. | Ask for retrieval or respond that evidence is insufficient. |
+| `CONFLICT` | Mixed document versions or an NLI contradiction above threshold. | Hold the answer and resolve conflicting evidence. |
+| `UNSUPPORTED_CLAIM` | Missing anchors, weak lexical overlap, or insufficient NLI entailment. | Regenerate with better evidence or remove unsupported claims. |
 
-## Install
+These application behaviors are suggestions, not actions performed by the library. **Stale-source warnings are advisory:** they do not automatically change `PASS` into a failure.
 
-Python 3.10+, Hatchling, no mandatory runtime dependencies.
+## Installation
+
+Requires **Python 3.10+**. Packaging uses Hatchling; `dependencies = []` keeps the core small.
 
 ```bash
+git clone https://<scrubbed-url-domain>/th00masml/rag-claim-gate.git
+cd rag-claim-gate
 python -m pip install -e '.[dev]'
-# Optional:
+
+# Only if you want local NLI inference:
 python -m pip install -e '.[nli]'
 ```
 
-## Deterministic verification
+## Quick start: deterministic mode
 
 ```python
 from rag_claim_gate import Chunk, GateConfig, verify_answer
 
-chunks = [Chunk(
-    chunk_id='c1', doc_id='report',
-    text='Revenue was 1000.50 on 2025-12-31.',
-    version='v1', updated_at='2025-12-31',
-)]
+chunks = [
+    Chunk(
+        chunk_id="c1",
+        doc_id="quarterly-report",
+        text="Revenue was 1000.50 on 2025-12-31.",
+        version="v1",
+        updated_at="2025-12-31",
+    )
+]
 
 verdict = verify_answer(
-    'Revenue was 1 000,50 on 31.12.2025 [c1].',
+    "Revenue was 1 000,50 on 31.12.2025 [c1].",
     chunks,
     config=GateConfig(),
 )
+
 print(verdict.status)  # PASS
 for claim in verdict.claim_results:
     print(claim.sentence, claim.status, claim.missing_anchors)
 ```
 
-`verify_answer(answer, chunks, config=None, nli_checker=None) -> GateVerdict` returns `status`, `claim_results` (sentence, citations, matched chunks, missing anchors, overlap, NLI label/score), `version_conflicts`, `stale_warnings`, and `latency_ms`.
+The library normalizes common decimal and date representations. For example, `1 000,50` and `1000.50` are compared as the same numeric anchor; `31.12.2025` and `2025-12-31` normalize to the same date.
 
-## Optional NLI
+### What happens when an anchor drifts?
+
+```python
+bad = verify_answer("Revenue was 1000.51 [c1].", chunks)
+print(bad.status)  # UNSUPPORTED_CLAIM
+print([(a.kind, a.raw) for a in bad.claim_results[0].missing_anchors])
+# [('number', '1000.51')]
+```
+
+A wrong number can be caught even when the citation points to an existing chunk. This is a deterministic mismatch, not an LLM judgment.
+
+### What happens when versions are mixed?
+
+```python
+versions = [
+    Chunk("old", "policy", "The limit is 100.", version="v1"),
+    Chunk("new", "policy", "The limit is 200.", version="v2"),
+]
+result = verify_answer(
+    "The limit is 100 [old]. The limit is 200 [new].",
+    versions,
+)
+print(result.status)  # CONFLICT
+print(result.version_conflicts)
+```
+
+Version mixing is detected across the answer, not just inside a single sentence. A newer, unused chunk can also produce `stale_warnings` when its `updated_at` or version is higher than that of a used chunk.
+
+## API reference
+
+```python
+verify_answer(
+    answer: str,
+    chunks: list[Chunk],
+    config: GateConfig | None = None,
+    nli_checker: NLIChecker | None = None,
+) -> GateVerdict
+```
+
+**Inputs**
+
+- `answer`: generated text, optionally containing citations such as `[c1]` or `[doc:v2]`.
+- `chunks`: retrieved evidence, each with `chunk_id`, `doc_id`, `text`, and optional `version` and `updated_at`.
+- `config`: validation switches and thresholds.
+- `nli_checker`: optional custom checker implementing `verify(premise, hypothesis) -> tuple[str, float]`.
+
+**Output**
+
+- `status`: aggregate gate verdict.
+- `claim_results`: sentence text, cited and matched chunk IDs, status, missing anchors, lexical overlap, and optional NLI result.
+- `version_conflicts`: documents with multiple matched versions.
+- `stale_warnings`: newer unused evidence for a document that was cited.
+- `latency_ms`: elapsed verification time, measured using `time.perf_counter()`.
+
+### Configuration
+
+| Setting | Default | Purpose |
+|:--|:--|:--|
+| `require_all_anchors` | `True` | Require each extracted answer anchor in selected evidence. |
+| `detect_version_mix` | `True` | Enable cross-answer version conflict detection. |
+| `detect_staleness` | `True` | Report newer unused evidence. |
+| `min_lexical_overlap` | `0.25` | Minimum lexical support for a claim. |
+| `use_nli` | `False` | Enable optional local NLI. |
+| `nli_model` | `cross-encoder/nli-deberta-v3-small` | Default model identifier. |
+| `nli_entailment_threshold` | `0.6` | Minimum entailment score. |
+| `nli_contradiction_threshold` | `0.7` | Contradiction score required to raise `CONFLICT`. |
+
+## Optional NLI fallback
 
 ```python
 from rag_claim_gate import GateConfig, verify_answer
 
 verdict = verify_answer(
-    'Revenue was 1000.50 [c1].',
+    "Revenue was 1000.50 [c1].",
     chunks,
     config=GateConfig(use_nli=True),
 )
 ```
 
-The default model name is `cross-encoder/nli-deberta-v3-small`. `sentence-transformers` loads lazily when `CrossEncoderNLI` is instantiated; model initialization may download weights. For offline tests, inject a fake or local `nli_checker` implementing `verify(premise, hypothesis) -> (label, score)`. Check the chosen checkpoint's label mapping before production use. Defaults: `min_lexical_overlap=0.25`, `nli_entailment_threshold=0.6`, `nli_contradiction_threshold=0.7`.
+`sentence-transformers` is imported only when `CrossEncoderNLI` is instantiated. Model initialization may download weights. A custom `nli_checker` can be injected for offline inference or tests without fetching a model.
+
+NLI is **not** called when a sentence has missing anchors, no matched chunk, or insufficient lexical overlap. A qualifying high-confidence contradiction produces `CONFLICT`; neutral or insufficient entailment produces `UNSUPPORTED_CLAIM`. Check label mapping and score calibration for the selected model before production use.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/divider-signal-dark.svg?sanitize=true">
@@ -94,11 +179,11 @@ The default model name is `cross-encoder/nli-deberta-v3-small`. `sentence-transf
 <img src="https:&#47;&#47;raw.githubusercontent.com/th00masml/rag-claim-gate/main/assets/readme/divider-signal-light.svg?sanitize=true" width="100%" alt="Animated signal separator">
 </picture>
 
-## Synthetic baseline
+## Evaluation: synthetic baseline
 
-Seed 42, 60 templated cases (12 each: `pass`, `numerical_drift`, `version_mix`, `stale_source`, `unsupported_abstain`). See [`benchmarks/results.json`](benchmarks/results.json).
+The reproducible smoke benchmark uses **seed 42**, **60 cases**, and five balanced categories: `pass`, `numerical_drift`, `version_mix`, `stale_source`, and `unsupported_abstain` (12 cases each). It runs in pure deterministic mode, without NLI. The recorded output is in [`benchmarks/results.json`](benchmarks/results.json).
 
-| Metric | Baseline |
+| Metric | Recorded baseline |
 |:--|--:|
 | Unsupported Anchor Detection Recall | 100% |
 | Version-Mix Detection Recall | 100% |
@@ -108,25 +193,39 @@ Seed 42, 60 templated cases (12 each: `pass`, `numerical_drift`, `version_mix`, 
 | Stale warning recall | 100% |
 | Latency p95 (ms) | 0.1655 |
 
-This is a synthetic smoke test, **not production validation**. Timing is hardware-dependent. [`PREREG.md`](PREREG.md) defines metrics and targets, and notes that the protocol was documented after the baseline run.
+**Important:** these are results from small, templated synthetic cases, not independent production validation. Timing depends on the machine and workload. [`PREREG.md`](PREREG.md) records metric definitions, thresholds, and the explicit limitation that the evaluation protocol was documented **after** the initial baseline run.
 
 ```bash
 PYTHONPATH=src python -m pytest -q
 python benchmarks/eval_gate.py
 ```
 
+The benchmark prints a Markdown table and updates `benchmarks/results.json`. The unit tests cover anchor normalization, drift, version mixing, staleness, abstention, and mocked NLI fallback.
+
+## Limitations and intended scope
+
+- **Not a semantic proof system:** matching tokens and anchors does not establish that a whole sentence follows from the source.
+- **Regex coverage is intentionally limited:** uncommon date, currency, and code formats may require additional rules.
+- **Citation correctness is conditional:** the gate checks selected chunks, not whether retrieval found every relevant document.
+- **Version metadata matters:** missing or inconsistent `doc_id`, `version`, or `updated_at` reduces version/staleness detection.
+- **No automatic remediation:** the library reports findings; the calling application decides whether to retry, abstain, or show an answer.
+- **Synthetic evaluation only:** the baseline does not establish multilingual, adversarial, or real-world recall.
+
+This is best used as a transparent **post-generation guardrail**, alongside retrieval quality checks, source governance, application logging, and human review where warranted.
+
 ## Repository map
 
 ```text
 src/rag_claim_gate/
-  models.py    chunks, configuration and verdict models
-  anchors.py   sentence, citation and anchor extraction
-  checks.py    overlap, version conflicts and staleness
-  gate.py      verify_answer orchestration
-  nli.py       optional lazy cross-encoder adapter
-tests/         deterministic unit tests and fake NLI
-benchmarks/    synthetic evaluation and JSON results
-assets/readme/ theme-aware animated pixel-art SVGs
+  models.py     Chunk, GateConfig, Anchor, ClaimResult, GateVerdict
+  anchors.py    sentence splitting, citation parsing, anchor normalization
+  checks.py     lexical overlap, version conflicts, staleness
+  gate.py       verify_answer orchestration
+  nli.py        optional lazy local cross-encoder adapter
+tests/          deterministic unit tests and fake NLI
+benchmarks/     seeded evaluation and JSON baseline
+assets/readme/  dark/light pixel-art SVG illustrations
+PREREG.md       metric definitions, targets, and evaluation limitations
 ```
 
-All illustrations use transparent backgrounds, dark/light variants and reduced-motion-aware animation.
+The pixel-art factory is a visual metaphor for the actual validation stages. Artwork uses transparent backgrounds, dark/light variants, and reduced-motion-aware animation.
